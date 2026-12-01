@@ -1,0 +1,356 @@
+import sys
+import os
+import csv
+import datetime
+import joblib
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
+                               QHBoxLayout, QLabel, QLineEdit, QPushButton, 
+                               QTabWidget, QComboBox, QTextEdit, QFormLayout, 
+                               QMessageBox, QGroupBox, QScrollArea)
+from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt
+
+# --- Загрузка моделей и данных для OLAP ---
+MODELS = {}
+MODEL_NAMES_RU = {
+    "LinearRegression": "Линейная регрессия",
+    "MLP": "Нейросеть (MLP)",
+    "DecisionTree": "Дерево решений",
+    "RandomForest": "Случайный лес"
+}
+
+if os.path.exists("models"):
+    for f in os.listdir("models"):
+        if f.endswith(".joblib"):
+            name = f.split("_")[0]
+            MODELS[MODEL_NAMES_RU.get(name, name)] = joblib.load(f"models/{f}")
+
+# Пытаемся загрузить данные для OLAP из папки data
+try:
+    df_olap = pd.read_csv("data/train_clean.csv")
+except FileNotFoundError:
+    df_olap = None
+
+# --- Поля ввода ---
+FIELDS = [
+    ("crim", "Преступность (доля)", "0.1"), 
+    ("zn", "Жилая застройка (>25k)", "0"), 
+    ("indus", "Нежилые acres (доля)", "7.0"),
+    ("chas", "Граничит с рекой (0/1)", "0"), 
+    ("nox", "Концентрация NOx", "0.5"), 
+    ("rm", "Число комнат (шт.)", "6.2"),
+    ("age", "Дома до 1940 г. (%)", "60"), 
+    ("dis", "До центров (миль)", "4.5"), 
+    ("rad", "Доступность трасс (индекс)", "4"),
+    ("tax", "Налог (на $10,000)", "300"), 
+    ("ptratio", "Ученик/учитель (чел.)", "18"), 
+    ("black", "Доля black (индекс)", "390"),
+    ("lstat", "Нижний статус (%)", "10"),
+]
+
+# --- Логирование в папку logs ---
+def log_action(action):
+    os.makedirs("logs", exist_ok=True) # На всякий случай
+    file_exists = os.path.isfile("logs/user_logs.csv")
+    with open("logs/user_logs.csv", mode="a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, delimiter=";")
+        if not file_exists:
+            writer.writerow(["Дата и время", "Действие"])
+        writer.writerow([datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), action])
+
+class RealEstateApp(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Прогноз стоимости недвижимости (PySide6)")
+        self.resize(1050, 800)
+        self.setStyleSheet("""
+            QMainWindow { background-color: #1e1e2e; }
+            QLabel { color: #e6e6f0; font-size: 14px; }
+            QTabWidget::pane { border: 1px solid #3a3a4f; }
+            QTabBar::tab { background: #2a2a3c; color: #e6e6f0; padding: 10px; }
+            QTabBar::tab:selected { background: #7c5cff; }
+            QLineEdit { background: #2a2a3c; color: #e6e6f0; border: 1px solid #3a3a4f; padding: 4px; border-radius: 4px; }
+            QPushButton { background: #7c5cff; color: white; border: none; padding: 8px 16px; border-radius: 4px; font-weight: bold; }
+            QPushButton:hover { background: #9b7cff; }
+            QComboBox { background: #2a2a3c; color: #e6e6f0; border: 1px solid #3a3a4f; padding: 4px; border-radius: 4px; }
+            QComboBox QAbstractItemView { background: #2a2a3c; color: #e6e6f0; selection-background-color: #7c5cff; }
+            QTextEdit { background: #2a2a3c; color: #e6e6f0; border: 1px solid #3a3a4f; font-family: Consolas, monospace; }
+            QGroupBox { border: 1px solid #3a3a4f; margin-top: 10px; border-radius: 6px; padding-top: 15px; }
+            QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 3px; color: #9a9ab0; }
+            QScrollArea { border: none; background-color: #1e1e2e; }
+        """)
+
+        self.tabs = QTabWidget()
+        self.setCentralWidget(self.tabs)
+
+        self.init_predict_tab()
+        self.init_olap_tab()
+        self.init_graphs_tab()
+        self.init_help_tab()
+        self.init_log_tab()
+        
+        log_action("Запуск приложения")
+
+    def init_predict_tab(self):
+        tab = QWidget()
+        layout = QHBoxLayout(tab)
+        form_box = QGroupBox("Характеристики объекта")
+        form_layout = QVBoxLayout()
+        col_layout = QHBoxLayout()
+        col1 = QFormLayout()
+        col2 = QFormLayout()
+        self.entries = {}
+        for i, (k, label, default) in enumerate(FIELDS):
+            le = QLineEdit(); le.setText(default); self.entries[k] = le
+            if i < 7: col1.addRow(QLabel(label), le)
+            else: col2.addRow(QLabel(label), le)
+        col_layout.addLayout(col1); col_layout.addLayout(col2)
+        form_layout.addLayout(col_layout); form_box.setLayout(form_layout)
+        layout.addWidget(form_box, 2)
+
+        right_box = QGroupBox("Прогноз")
+        right_layout = QVBoxLayout()
+        right_layout.addWidget(QLabel("Выберите модель:"))
+        self.model_combo = QComboBox()
+        self.model_combo.addItems(sorted(list(MODELS.keys())))
+        right_layout.addWidget(self.model_combo)
+        self.result_label = QLabel("—")
+        self.result_label.setStyleSheet("font-size: 36px; color: #4ade80; font-weight: bold; margin: 20px 0;")
+        self.result_label.setAlignment(Qt.AlignCenter)
+        right_layout.addWidget(self.result_label)
+        self.btn_predict = QPushButton("Спрогнозировать")
+        self.btn_predict.clicked.connect(self.make_prediction)
+        right_layout.addWidget(self.btn_predict)
+        right_layout.addStretch(); right_box.setLayout(right_layout)
+        layout.addWidget(right_box, 1)
+        self.tabs.addTab(tab, "🔮 Прогноз")
+
+    def init_olap_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        controls_layout = QHBoxLayout()
+        controls_layout.addWidget(QLabel("Ось X (столбцы):"))
+        self.olap_x = QComboBox()
+        self.olap_x.addItems(["chas", "rad", "zn", "ptratio"])
+        controls_layout.addWidget(self.olap_x)
+        controls_layout.addWidget(QLabel("Ось Y (строки):"))
+        self.olap_y = QComboBox()
+        self.olap_y.addItems(["rad", "chas", "zn", "ptratio"])
+        self.olap_y.setCurrentText("rad")
+        controls_layout.addWidget(self.olap_y)
+        btn_olap = QPushButton("Построить OLAP-карту")
+        btn_olap.clicked.connect(self.build_olap_table)
+        controls_layout.addWidget(btn_olap)
+        controls_layout.addStretch()
+        layout.addLayout(controls_layout)
+        self.olap_img_label = QLabel("Нажмите кнопку для построения OLAP-карты")
+        self.olap_img_label.setAlignment(Qt.AlignCenter)
+        self.olap_img_label.setStyleSheet("background-color: #2a2a3c; border: 1px solid #3a3a4f;")
+        layout.addWidget(self.olap_img_label)
+        self.tabs.addTab(tab, "📈 OLAP-анализ")
+
+    def build_olap_table(self):
+        if df_olap is None:
+            self.olap_img_label.setText("Ошибка: Файл data/train_clean.csv не найден.\nЗапустите Kk.py")
+            return
+        feat_x = self.olap_x.currentText()
+        feat_y = self.olap_y.currentText()
+        try:
+            pivot = df_olap.pivot_table(values="medv", index=feat_y, columns=feat_x, aggfunc="mean")
+            plt.figure(figsize=(11, 6)) # Сделал чуть шире для читаемости
+            
+            sns.heatmap(
+                pivot, 
+                annot=True, 
+                fmt=".1f",            
+                cmap="YlGnBu",   
+                linewidths=1,   
+                linecolor='white',
+                annot_kws={
+                    "size": 8, 
+                    "color": "black",       
+                    "weight": "bold"        
+                }, 
+                cbar_kws={'label': 'Средняя цена (тыс. $)'}
+            )
+
+            plt.title(f"OLAP: Средняя цена (medv) по {feat_x} и {feat_y}", fontsize=12, pad=15)
+            plt.xticks(rotation=45, ha='right') 
+            plt.tight_layout()
+            
+            temp_file = "logs/temp_olap.png" 
+            plt.savefig(temp_file, dpi=150) 
+            plt.close()
+            
+            pixmap = QPixmap(temp_file)
+            pixmap = pixmap.scaledToWidth(950, Qt.SmoothTransformation)
+            self.olap_img_label.setPixmap(pixmap)
+            
+            log_action(f"Построена OLAP-карта: {feat_x} x {feat_y}")
+            self.update_logs_display()
+        except Exception as e:
+            self.olap_img_label.setText(f"Ошибка при построении: {e}")
+
+    def init_graphs_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content_widget = QWidget()
+        content_layout = QVBoxLayout(content_widget)
+        
+        graphs = [
+            ("graphs/corr_matrix.png", "Корреляционная матрица признаков"),
+            ("graphs/medv_dist.png", "Распределение стоимости (medv)"),
+            ("graphs/scatter_key.png", "Зависимость цены от числа комнат и статуса"),
+            ("graphs/feature_importance.png", "Важность признаков (Feature Importance)")
+        ]
+        
+        for filename, title in graphs:
+            if os.path.exists(filename):
+                lbl_title = QLabel(title)
+                lbl_title.setStyleSheet("font-size: 16px; font-weight: bold; color: #7c5cff; margin-top: 15px;")
+                content_layout.addWidget(lbl_title)
+                lbl_img = QLabel()
+                pixmap = QPixmap(filename)
+                pixmap = pixmap.scaledToWidth(800, Qt.SmoothTransformation)
+                lbl_img.setPixmap(pixmap)
+                lbl_img.setAlignment(Qt.AlignCenter)
+                content_layout.addWidget(lbl_img)
+            else:
+                lbl_missing = QLabel(f"Файл {filename} не найден. Запустите Kk.py.")
+                lbl_missing.setStyleSheet("color: #f87171;")
+                content_layout.addWidget(lbl_missing)
+        content_layout.addStretch()
+        scroll.setWidget(content_widget)
+        layout.addWidget(scroll)
+        self.tabs.addTab(tab, "📊 Графики")
+
+    def init_help_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        
+        text = QTextEdit()
+        text.setReadOnly(True)
+        # Увеличен базовый шрифт до 16px, заголовки адаптированы пропорционально
+        text.setStyleSheet("QTextEdit { font-size: 16px; line-height: 150%; padding: 10px; }")
+        
+        html_content = """
+            <h1 style='color:#7c5cff; font-size: 28px; margin-bottom: 10px;'>О программе</h1>
+            <p style='font-size: 16px;'>
+                Приложение разработано для прогнозирования средней стоимости домов 
+                (Boston Housing Dataset) с использованием алгоритмов машинного обучения. 
+                Система поддерживает как локальный анализ через Desktop-интерфейс, 
+                так и удаленный доступ через Telegram-бота.
+            </p>
+            
+            <h2 style='color:#e6e6f0; font-size: 22px; margin-top: 25px; border-bottom: 1px solid #3a3a4f; padding-bottom: 5px;'>Доступные модели</h2>
+            <ul style='font-size: 16px; line-height: 160%;'>
+                <li style='margin-bottom: 12px;'>
+                    <b style='color:#9b7cff;'>Линейная регрессия (Ridge)</b><br>
+                    Гребневая регрессия с L2-регуляризацией. Добавляет штраф за большие веса коэффициентов, 
+                    что предотвращает переобучение при мультиколлинеарности признаков. 
+                    Отличается высокой интерпретируемостью и стабильностью на небольших выборках.
+                </li>
+                <li style='margin-bottom: 12px;'>
+                    <b style='color:#9b7cff;'>Нейросеть (MLP)</b><br>
+                    Многослойный перцептрон с архитектурой (64, 32). Способен выявлять сложные нелинейные зависимости 
+                    между признаками. Использует Adam-оптимизатор и раннюю остановку для предотвращения переобучения. 
+                    Требует предварительной стандартизации данных.
+                </li>
+                <li style='margin-bottom: 12px;'>
+                    <b style='color:#9b7cff;'>Дерево решений</b><br>
+                    Иерархическая модель, разбивающая пространство признаков на прямоугольные области. 
+                    Не требует масштабирования данных, устойчив к выбросам и легко визуализируется. 
+                    Может переобучаться без ограничения глубины или минимального числа листьев.
+                </li>
+                <li style='margin-bottom: 12px;'>
+                    <b style='color:#9b7cff;'>Случайный лес (Random Forest)</b><br>
+                    Ансамбль из 300 деревьев решений, обучаемых на бутстрэп-выборках со случайным подмножеством признаков. 
+                    Усреднение предсказаний снижает дисперсию и повышает обобщающую способность. 
+                    Обычно демонстрирует лучшую точность среди базовых алгоритмов на данном датасете.
+                </li>
+            </ul>
+            
+            <h2 style='color:#e6e6f0; font-size: 22px; margin-top: 25px; border-bottom: 1px solid #3a3a4f; padding-bottom: 5px;'>Функциональные возможности</h2>
+            <ul style='font-size: 16px; line-height: 160%;'>
+                <li style='margin-bottom: 8px;'>🔮 <b>Прогнозирование:</b> Ввод характеристик объекта и получение оценки стоимости.</li>
+                <li style='margin-bottom: 8px;'>📈 <b>OLAP-анализ:</b> Построение тепловых карт средних цен по двум признакам.</li>
+                <li style='margin-bottom: 8px;'>📊 <b>EDA-графики:</b> Корреляционная матрица, распределение цен, важность признаков.</li>
+                <li style='margin-bottom: 8px;'>📝 <b>Журналирование:</b> Автоматическая запись всех действий пользователя в CSV-лог.</li>
+            </ul>
+        """
+        
+        text.setHtml(html_content)
+        layout.addWidget(text)
+        self.tabs.addTab(tab, "📖 Справка")
+
+    def init_log_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        self.log_text = QTextEdit()
+        self.log_text.setReadOnly(True)
+        layout.addWidget(self.log_text)
+        self.update_logs_display()
+        self.tabs.addTab(tab, "📝 Журнал действий")
+
+    def make_prediction(self):
+        selected_model_ru = self.model_combo.currentText()
+        if not selected_model_ru: return
+
+        # Словарь с допустимыми диапазонами для каждого признака: (мин, макс)
+        LIMITS = {
+            "crim": (0, 100), "zn": (0, 100), "indus": (0, 30), "chas": (0, 1),
+            "nox": (0.3, 0.9), "rm": (3, 10), "age": (0, 100), "dis": (1, 13),
+            "rad": (1, 24), "tax": (150, 800), "ptratio": (12, 25), 
+            "black": (0, 400), "lstat": (1, 40)
+        }
+
+        try:
+            row = []
+            for k, label, _ in FIELDS:
+                val = self.entries[k].text().strip().replace(",", ".")
+                
+                # 1. Проверка на пустоту
+                if not val:
+                    QMessageBox.warning(self, "Ошибка", f"Поле «{label}» не может быть пустым!")
+                    return
+                
+                # 2. Проверка, что это число
+                num = float(val)
+                
+                # 3. Проверка диапазона
+                min_val, max_val = LIMITS.get(k, (-float('inf'), float('inf')))
+                if not (min_val <= num <= max_val):
+                    QMessageBox.warning(self, "Ошибка", f"Поле «{label}» должно быть от {min_val} до {max_val}.\nВы ввели: {num}")
+                    return
+                    
+                row.append(num)
+
+        except ValueError:
+            QMessageBox.critical(self, "Ошибка", "Все поля должны содержать числовые значения!")
+            return
+
+        try:
+            pred = MODELS[selected_model_ru].predict(np.array([row]))[0]
+            self.result_label.setText(f"${pred * 1000:,.0f}")
+            log_action(f"Прогноз ({selected_model_ru}): {pred:.2f} тыс. $")
+            self.update_logs_display()
+        except Exception as e:
+            QMessageBox.critical(self, "Ошибка", f"Ошибка модели: {e}")
+
+    def update_logs_display(self):
+        # ПУТЬ К ЛОГАМ ИЗМЕНЕН НА logs/
+        if os.path.exists("logs/user_logs.csv"):
+            with open("logs/user_logs.csv", "r", encoding="utf-8") as f:
+                self.log_text.setText(f.read())
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = RealEstateApp()
+    window.show()
+    sys.exit(app.exec())
