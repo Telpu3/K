@@ -64,6 +64,7 @@ def log_action(action):
         writer.writerow([datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), action])
 
 class RealEstateApp(QMainWindow):
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Прогноз стоимости недвижимости (PySide6)")
@@ -98,38 +99,121 @@ class RealEstateApp(QMainWindow):
 
     def init_predict_tab(self):
         tab = QWidget()
-        layout = QHBoxLayout(tab)
+        main_layout = QVBoxLayout(tab)
+
+        # === Верхняя половина ===
+        top_layout = QHBoxLayout()
+        
+        # 1. Левая колонка: Характеристики
         form_box = QGroupBox("Характеристики объекта")
         form_layout = QVBoxLayout()
         col_layout = QHBoxLayout()
         col1 = QFormLayout()
         col2 = QFormLayout()
         self.entries = {}
-        for i, (k, label, default) in enumerate(FIELDS):
-            le = QLineEdit(); le.setText(default); self.entries[k] = le
-            if i < 7: col1.addRow(QLabel(label), le)
-            else: col2.addRow(QLabel(label), le)
+        
+        for i, (k, label, default, rng) in enumerate(FIELDS):
+            full_label = f"{label} [{rng}]"
+            le = QLineEdit(); le.setText(default); le.setFixedWidth(70)
+            self.entries[k] = le
+            if i < 7: col1.addRow(QLabel(full_label), le)
+            else: col2.addRow(QLabel(full_label), le)
+            
         col_layout.addLayout(col1); col_layout.addLayout(col2)
         form_layout.addLayout(col_layout); form_box.setLayout(form_layout)
-        layout.addWidget(form_box, 2)
+        top_layout.addWidget(form_box, 3)
 
+        # 2. Средняя колонка: Прогноз
         right_box = QGroupBox("Прогноз")
         right_layout = QVBoxLayout()
         right_layout.addWidget(QLabel("Выберите модель:"))
         self.model_combo = QComboBox()
         self.model_combo.addItems(sorted(list(MODELS.keys())))
         right_layout.addWidget(self.model_combo)
+        
         self.result_label = QLabel("—")
-        self.result_label.setStyleSheet("font-size: 36px; color: #4ade80; font-weight: bold; margin: 20px 0;")
+        self.result_label.setStyleSheet("font-size: 30px; color: #4ade80; font-weight: bold; margin: 10px 0;")
         self.result_label.setAlignment(Qt.AlignCenter)
         right_layout.addWidget(self.result_label)
+        
         self.btn_predict = QPushButton("Спрогнозировать")
         self.btn_predict.clicked.connect(self.make_prediction)
         right_layout.addWidget(self.btn_predict)
         right_layout.addStretch(); right_box.setLayout(right_layout)
-        layout.addWidget(right_box, 1)
-        self.tabs.addTab(tab, "🔮 Прогноз")
+        top_layout.addWidget(right_box, 1)
 
+        # 3. Правая колонка: Сценарии
+        scen_box = QGroupBox("Готовые сценарии")
+        scen_layout = QVBoxLayout()
+        scenarios = [
+            ("Эконом-класс", 0), ("Средний класс", 1), ("Бизнес-класс", 2)
+        ]
+        for name, r_idx in scenarios:
+            btn = QPushButton(name)
+            btn.clicked.connect(lambda checked, r=r_idx: self.fill_scenario(r))
+            scen_layout.addWidget(btn)
+        scen_layout.addStretch(); scen_box.setLayout(scen_layout)
+        top_layout.addWidget(scen_box, 1)
+
+        main_layout.addLayout(top_layout, 6) 
+
+        # === Нижняя половина ===
+        table_box = QGroupBox("Исходные данные (Обучающая выборка)")
+        table_layout = QVBoxLayout()
+        
+        self.data_table = QTableWidget()
+        self.data_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.data_table.setAlternatingRowColors(True)
+        self.data_table.setStyleSheet("alternate-background-color: #2a2a3c; background-color: #1e1e2e;")
+        
+        # Заполняем таблицу данными, если файл загружен
+        if df_olap is not None:
+            display_df = df_olap.head(20).copy().round(2) # Берем первые 20 строк
+            
+            self.data_table.setRowCount(len(display_df))
+            self.data_table.setColumnCount(len(display_df.columns))
+            self.data_table.setHorizontalHeaderLabels(display_df.columns)
+            
+            for row in range(len(display_df)):
+                for col in range(len(display_df.columns)):
+                    item = QTableWidgetItem(str(display_df.iloc[row, col]))
+                    item.setTextAlignment(Qt.AlignCenter)
+                    self.data_table.setItem(row, col, item)
+            
+            self.data_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        else:
+            self.data_table.setRowCount(1)
+            self.data_table.setColumnCount(1)
+            self.data_table.setItem(0, 0, QTableWidgetItem("Данные не найдены. Запустите Kk.py"))
+
+        table_layout.addWidget(self.data_table)
+        table_box.setLayout(table_layout)
+        main_layout.addWidget(table_box, 4) 
+
+        self.tabs.addTab(tab, "🔮 Прогноз")
+    def fill_scenario(self, row):
+        if row == 0: # Эконом-класс 
+            values = {
+                "crim": "3.5", "zn": "0", "indus": "18.0", "chas": "0", "nox": "0.6",
+                "rm": "5.0", "age": "85.0", "dis": "2.5", "rad": "24", "tax": "666",
+                "ptratio": "20.2", "black": "350.0", "lstat": "20.5"
+            }
+        elif row == 1: # Средний класс
+            values = {
+                "crim": "0.2", "zn": "0", "indus": "7.0", "chas": "0", "nox": "0.5",
+                "rm": "6.2", "age": "60.0", "dis": "4.5", "rad": "4", "tax": "307",
+                "ptratio": "18.0", "black": "390.0", "lstat": "10.0"
+            }
+        elif row == 2: # Бизнес-класс 
+            values = {
+                "crim": "0.01", "zn": "80", "indus": "2.0", "chas": "1", "nox": "0.4",
+                "rm": "8.0", "age": "15.0", "dis": "7.5", "rad": "2", "tax": "200",
+                "ptratio": "14.0", "black": "395.0", "lstat": "3.0"
+            }
+            
+        for k, v in values.items():
+            if k in self.entries:
+                self.entries[k].setText(v)
     def init_olap_tab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
@@ -313,7 +397,7 @@ class RealEstateApp(QMainWindow):
 
         try:
             row = []
-            for k, label, _ in FIELDS:
+            for k, label, default, rng in FIELDS:
                 val = self.entries[k].text().strip().replace(",", ".")
                 
                 # 1. Проверка на пустоту
