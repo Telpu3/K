@@ -9,7 +9,8 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, 
-                               QTabWidget, QComboBox, QTextEdit, QFormLayout, 
+                               QTabWidget, QComboBox, QTextEdit, QFormLayout,QTableWidget, 
+                               QTableWidgetItem, QHeaderView,
                                QMessageBox, QGroupBox, QScrollArea)
 from PySide6.QtGui import QPixmap
 from PySide6.QtCore import Qt
@@ -37,19 +38,19 @@ except FileNotFoundError:
 
 # --- Поля ввода ---
 FIELDS = [
-    ("crim", "Преступность (доля)", "0.1"), 
-    ("zn", "Жилая застройка (>25k)", "0"), 
-    ("indus", "Нежилые acres (доля)", "7.0"),
-    ("chas", "Граничит с рекой (0/1)", "0"), 
-    ("nox", "Концентрация NOx", "0.5"), 
-    ("rm", "Число комнат (шт.)", "6.2"),
-    ("age", "Дома до 1940 г. (%)", "60"), 
-    ("dis", "До центров (миль)", "4.5"), 
-    ("rad", "Доступность трасс (индекс)", "4"),
-    ("tax", "Налог (на $10,000)", "300"), 
-    ("ptratio", "Ученик/учитель (чел.)", "18"), 
-    ("black", "Доля black (индекс)", "390"),
-    ("lstat", "Нижний статус (%)", "10"),
+    ("crim", "Уровень преступности", "0.1", "0 - 100"), 
+    ("zn", "Доля жилой застройки (>25k)", "0", "0 - 100"), 
+    ("indus", "Доля нежилых acres", "7.0", "0 - 30"),
+    ("chas", "Граничит с рекой (0/1)", "0", "0 или 1"), 
+    ("nox", "Концентрация NOx", "0.5", "0.3 - 0.9"), 
+    ("rm", "Среднее число комнат", "6.2", "3 - 10"),
+    ("age", "Доля домов до 1940 г. (%)", "60", "0 - 100"), 
+    ("dis", "Расстояние до центров (миль)", "4.5", "1 - 13"), 
+    ("rad", "Индекс доступности трасс", "4", "1 - 24"),
+    ("tax", "Налог на недвижимость ($10k)", "300", "150 - 800"), 
+    ("ptratio", "Ученик/учитель (чел.)", "18", "12 - 25"), 
+    ("black", "Доля black (индекс)", "390", "0 - 400"),
+    ("lstat", "Нижний статус населения (%)", "10", "1 - 40"),
 ]
 
 # --- Логирование в папку logs ---

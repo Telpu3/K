@@ -175,6 +175,35 @@ for name, model in models_to_save.items():
     joblib.dump(model, filename)
     print(f"Сохранено: {filename}")
 
+# --- Сохраняем метрики для справки ---
+res_df.sort_values("RMSE").to_csv("data/model_metrics.csv", index=False)
+print("Метрики сохранены в data/model_metrics.csv")
+
+# --- Важность признаков каждой модели ---
+print("\nСтроим графики важности признаков для каждой модели...")
+for name, model in models.items():
+    try:
+        # Проверяем, есть ли у модели важность (для деревьев) или коэффициенты (для линейных)
+        if hasattr(model, "named_steps") and hasattr(model.named_steps["m"], "coef_"):
+            coefs = np.abs(model.named_steps["m"].coef_)
+            imp = pd.Series(coefs, index=FEATURES).sort_values(ascending=False)
+        elif hasattr(model, "named_steps") and hasattr(model.named_steps["m"], "feature_importances_"):
+            imp = pd.Series(model.named_steps["m"].feature_importances_, index=FEATURES).sort_values(ascending=False)
+        elif hasattr(model, "feature_importances_"):
+            imp = pd.Series(model.feature_importances_, index=FEATURES).sort_values(ascending=False)
+        else:
+            continue # Пропускаем, если модель не поддерживает
+            
+        plt.figure(figsize=(8,5))
+        imp.plot(kind="barh", color="#7c5cff")
+        plt.title(f"Важность признаков: {name}")
+        plt.gca().invert_yaxis()
+        plt.tight_layout()
+        plt.savefig(f"graphs/importance_{name}.png", dpi=150)
+        plt.close()
+        print(f"Сохранен график: graphs/importance_{name}.png")
+    except Exception as e:
+        print(f"Не удалось сохранить важность для {name}: {e}")
 # 9. Предсказание на тесте + submission 
 test_pred = best_model.predict(X_test)
 submission = pd.DataFrame({"ID": test["ID"], "medv": test_pred})
