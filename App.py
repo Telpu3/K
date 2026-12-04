@@ -283,6 +283,16 @@ class RealEstateApp(QMainWindow):
     def init_graphs_tab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
+
+        top_layout = QHBoxLayout()
+        top_layout.addWidget(QLabel("Выберите модель для графика важности:"))
+        self.imp_combo = QComboBox()
+        self.imp_combo.addItems(list(MODELS.keys()))
+        self.imp_combo.currentTextChanged.connect(self.update_importance_graph)
+        top_layout.addWidget(self.imp_combo)
+        top_layout.addStretch()
+        layout.addLayout(top_layout)
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         content_widget = QWidget()
@@ -310,11 +320,39 @@ class RealEstateApp(QMainWindow):
                 lbl_missing = QLabel(f"Файл {filename} не найден. Запустите Kk.py.")
                 lbl_missing.setStyleSheet("color: #f87171;")
                 content_layout.addWidget(lbl_missing)
+
+        self.imp_title = QLabel("Важность признаков")
+        self.imp_title.setStyleSheet("font-size: 16px; font-weight: bold; color: #7c5cff; margin-top: 15px;")
+        content_layout.addWidget(self.imp_title)
+        
+        self.imp_img = QLabel()
+        self.imp_img.setAlignment(Qt.AlignCenter)
+        content_layout.addWidget(self.imp_img)
+        
+        self.update_importance_graph() 
+
         content_layout.addStretch()
         scroll.setWidget(content_widget)
         layout.addWidget(scroll)
         self.tabs.addTab(tab, "📊 Графики")
-
+        
+    def update_importance_graph(self):
+        selected_model = self.imp_combo.currentText()
+        orig_name = None
+        for eng, ru in MODEL_NAMES_RU.items():
+            if ru == selected_model:
+                orig_name = eng
+                break
+        
+        if orig_name:
+            img_path = f"graphs/importance_{orig_name}.png"
+            if os.path.exists(img_path):
+                pixmap = QPixmap(img_path)
+                pixmap = pixmap.scaledToWidth(800, Qt.SmoothTransformation)
+                self.imp_img.setPixmap(pixmap)
+                self.imp_title.setText(f"Важность признаков: {selected_model}")
+            else:
+                self.imp_img.setText(f"Для модели {selected_model} график не предусмотрен.")
     def init_help_tab(self):
         tab = QWidget()
         layout = QVBoxLayout(tab)
