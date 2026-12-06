@@ -273,9 +273,12 @@ class RealEstateApp(QMainWindow):
                 }, 
                 cbar_kws={'label': 'Средняя цена (тыс. $)'}
             )
-
-            plt.title(f"OLAP: Средняя цена (medv) по {feat_x} и {feat_y}", fontsize=12, pad=15)
-            plt.xticks(rotation=45, ha='right') 
+            title_x = self.olap_x.currentText()
+            title_y = self.olap_y.currentText()
+            plt.title(f"OLAP: Средняя цена (medv) по {title_x} и {title_y}", fontsize=12, pad=15)
+            plt.xlabel(title_x) # Подпись оси X на русском
+            plt.ylabel(title_y) # Подпись оси Y на русском
+            plt.xticks(rotation=45, ha='right')  
             plt.tight_layout()
             
             temp_file = "logs/temp_olap.png" 
@@ -386,7 +389,8 @@ class RealEstateApp(QMainWindow):
             metrics_html += "</table>"
         except Exception:
             metrics_html = "<p style='color:#f87171;'>Файл с метриками не найден. Запустите Kk.py</p>"  
-        html_content = """
+        html_content = f"""
+            {metrics_html}
             <h1 style='color:#7c5cff; font-size: 28px; margin-bottom: 10px;'>О программе</h1>
             <p style='font-size: 16px;'>
                 Приложение разработано для прогнозирования средней стоимости домов 
