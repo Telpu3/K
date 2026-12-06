@@ -113,11 +113,16 @@ class RealEstateApp(QMainWindow):
         self.entries = {}
         
         for i, (k, label, default, rng) in enumerate(FIELDS):
-            full_label = f"{label} [{rng}]"
             le = QLineEdit(); le.setText(default); le.setFixedWidth(70)
+            # Добавляем всплывающую подсказку с диапазоном
+            le.setToolTip(f"Допустимый диапазон: {rng}")
             self.entries[k] = le
-            if i < 7: col1.addRow(QLabel(full_label), le)
-            else: col2.addRow(QLabel(full_label), le)
+            
+            lbl = QLabel(label)
+            lbl.setToolTip(f"Допустимый диапазон: {rng}")
+            
+            if i < 7: col1.addRow(lbl, le)
+            else: col2.addRow(lbl, le)
             
         col_layout.addLayout(col1); col_layout.addLayout(col2)
         form_layout.addLayout(col_layout); form_box.setLayout(form_layout)
