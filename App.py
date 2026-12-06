@@ -26,7 +26,7 @@ MODEL_NAMES_RU = {
 
 if os.path.exists("models"):
     for f in os.listdir("models"):
-        if f.endswith(".joblib"):
+        if f.endswith("_latest.joblib"):
             name = f.split("_")[0]
             MODELS[MODEL_NAMES_RU.get(name, name)] = joblib.load(f"models/{f}")
 
@@ -218,35 +218,46 @@ class RealEstateApp(QMainWindow):
         tab = QWidget()
         layout = QVBoxLayout(tab)
         controls_layout = QHBoxLayout()
+        
+        self.olap_dict = {
+            "chas": "Близость к реке", 
+            "rad": "Доступность трасс", 
+            "zn": "Жилая застройка", 
+            "ptratio": "Ученик/учитель"
+        }
+        
         controls_layout.addWidget(QLabel("Ось X (столбцы):"))
         self.olap_x = QComboBox()
-        self.olap_x.addItems(["chas", "rad", "zn", "ptratio"])
+        self.olap_x.addItems(list(self.olap_dict.values())) 
         controls_layout.addWidget(self.olap_x)
+        
         controls_layout.addWidget(QLabel("Ось Y (строки):"))
         self.olap_y = QComboBox()
-        self.olap_y.addItems(["rad", "chas", "zn", "ptratio"])
-        self.olap_y.setCurrentText("rad")
+        self.olap_y.addItems(list(self.olap_dict.values())) 
+        self.olap_y.setCurrentIndex(1) # По умолчанию ставим "Доступность трасс"
         controls_layout.addWidget(self.olap_y)
+        
         btn_olap = QPushButton("Построить OLAP-карту")
         btn_olap.clicked.connect(self.build_olap_table)
         controls_layout.addWidget(btn_olap)
         controls_layout.addStretch()
         layout.addLayout(controls_layout)
+        
         self.olap_img_label = QLabel("Нажмите кнопку для построения OLAP-карты")
         self.olap_img_label.setAlignment(Qt.AlignCenter)
         self.olap_img_label.setStyleSheet("background-color: #2a2a3c; border: 1px solid #3a3a4f;")
         layout.addWidget(self.olap_img_label)
         self.tabs.addTab(tab, "📈 OLAP-анализ")
-
     def build_olap_table(self):
         if df_olap is None:
             self.olap_img_label.setText("Ошибка: Файл data/train_clean.csv не найден.\nЗапустите Kk.py")
             return
-        feat_x = self.olap_x.currentText()
-        feat_y = self.olap_y.currentText()
+        reverse_dict = {v: k for k, v in self.olap_dict.items()}
+        feat_x = reverse_dict.get(self.olap_x.currentText(), "chas")
+        feat_y = reverse_dict.get(self.olap_y.currentText(), "rad")
         try:
             pivot = df_olap.pivot_table(values="medv", index=feat_y, columns=feat_x, aggfunc="mean")
-            plt.figure(figsize=(11, 6)) # Сделал чуть шире для читаемости
+            plt.figure(figsize=(11, 6))
             
             sns.heatmap(
                 pivot, 
@@ -361,7 +372,20 @@ class RealEstateApp(QMainWindow):
         text.setReadOnly(True)
         # Увеличен базовый шрифт до 16px, заголовки адаптированы пропорционально
         text.setStyleSheet("QTextEdit { font-size: 16px; line-height: 150%; padding: 10px; }")
-        
+
+        try:
+            df_metrics = pd.read_csv("data/model_metrics.csv")
+            metrics_html = "<h2 style='color:#e6e6f0; font-size: 22px; margin-top: 25px; border-bottom: 1px solid #3a3a4f;'>Результаты метрик моделей</h2>"
+            metrics_html += "<table border='1' cellpadding='8' style='border-collapse: collapse; color: #e6e6f0; text-align: center; width: 100%;'>"
+            metrics_html += "<tr style='background-color: #3a3a4f;'><th>Модель</th><th>MAE</th><th>RMSE</th><th>R²</th></tr>"
+            for _, row in df_metrics.iterrows():
+                model_ru = row['model']
+                for eng, ru in MODEL_NAMES_RU.items():
+                    if eng in model_ru: model_ru = ru; break
+                metrics_html += f"<tr><td>{model_ru}</td><td>{row['MAE']:.3f}</td><td>{row['RMSE']:.3f}</td><td>{row['R2']:.3f}</td></tr>"
+            metrics_html += "</table>"
+        except Exception:
+            metrics_html = "<p style='color:#f87171;'>Файл с метриками не найден. Запустите Kk.py</p>"  
         html_content = """
             <h1 style='color:#7c5cff; font-size: 28px; margin-bottom: 10px;'>О программе</h1>
             <p style='font-size: 16px;'>

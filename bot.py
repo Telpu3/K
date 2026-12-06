@@ -19,7 +19,7 @@ MODEL_NAMES_RU = {
 
 if os.path.exists("models"):
     for f in os.listdir("models"):
-        if f.endswith(".joblib"):
+        if f.endswith("_latest.joblib"):
             name = f.split("_")[0]
             MODELS[MODEL_NAMES_RU.get(name, name)] = joblib.load(f"models/{f}")
 
@@ -54,15 +54,23 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     )
 
 async def predict_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    r2_dict = {
+        "Линейная регрессия": "0.741",
+        "Нейросеть (MLP)": "0.822",
+        "Дерево решений": "0.729",
+        "Случайный лес": "0.911"
+    }
     # Создаем клавиатуру с моделями
-    keyboard = [[m] for m in MODELS.keys()]
+    keyboard = [[f"{m} (R² = {r2_dict.get(m, '?')})"] for m in MODELS.keys()]
     reply_markup = ReplyKeyboardMarkup(keyboard, one_time_keyboard=True, resize_keyboard=True)
     
     await update.message.reply_text("Шаг 1. Выбери модель для прогноза:", reply_markup=reply_markup)
     return ASKING_MODEL
 
 async def model_chosen(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    model = update.message.text
+    text = update.message.text
+    model = text.split(" (R²")[0].strip()
+    
     if model not in MODELS:
         await update.message.reply_text("Пожалуйста, выбери модель из списка на клавиатуре!")
         return ASKING_MODEL

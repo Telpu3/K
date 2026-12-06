@@ -171,9 +171,13 @@ models_to_save = {
 }
 
 for name, model in models_to_save.items():
-    filename = f"models/{name}_{date_str}.joblib"
-    joblib.dump(model, filename)
-    print(f"Сохранено: {filename}")
+    # 1. Сохраняем с датой (для истории)
+    filename_date = f"models/{name}_{date_str}.joblib"
+    joblib.dump(model, filename_date)
+    
+    # 2. Сохраняем без даты (для работы приложения) 
+    filename_latest = f"models/{name}_latest.joblib"
+    joblib.dump(model, filename_latest)
 
 # --- Сохраняем метрики для справки ---
 res_df.sort_values("RMSE").to_csv("data/model_metrics.csv", index=False)
