@@ -320,8 +320,7 @@ class RealEstateApp(QMainWindow):
         graphs = [
             ("graphs/corr_matrix.png", "Корреляционная матрица признаков"),
             ("graphs/medv_dist.png", "Распределение стоимости (medv)"),
-            ("graphs/scatter_key.png", "Зависимость цены от числа комнат и статуса"),
-            ("graphs/feature_importance.png", "Важность признаков (Feature Importance)")
+            ("graphs/scatter_key.png", "Зависимость цены от числа комнат и статуса")
         ]
         
         for filename, title in graphs:

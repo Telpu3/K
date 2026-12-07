@@ -76,7 +76,7 @@ async def help_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "/predict — Сделать прогноз (ручной ввод или готовые сценарии)\n"
         "/help — Показать эту справку\n"
         "/cancel — Отменить текущее действие\n\n"
-        
+
         "<b>📋 Готовые сценарии:</b>\n"
         "Это заранее подготовленные наборы данных (эталонные объекты).\n"
         "Вы можете выбрать их, чтобы быстро посмотреть прогноз без ручного ввода всех 13 полей.\n\n"
@@ -180,7 +180,8 @@ async def scenario_chosen(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return CHOOSING_SCENARIO
         
     model_name = ctx.user_data.get("scenario_model", "Случайный лес")
-    x = np.array([SCENARIOS[text]])
+    import pandas as pd
+    x = pd.DataFrame([SCENARIOS[text]], columns=FIELDS)    
     pred = MODELS[model_name].predict(x)[0]
     
     await update.message.reply_text(
@@ -218,7 +219,8 @@ async def ask_next(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     # Все данные собраны, делаем прогноз
     model_name = ctx.user_data["model"]
-    x = np.array([[ctx.user_data["answers"][k] for k in FIELDS]])
+    import pandas as pd
+    x = pd.DataFrame([[ctx.user_data["answers"][k] for k in FIELDS]], columns=FIELDS)
     pred = MODELS[model_name].predict(x)[0]
     
     await update.message.reply_text(
